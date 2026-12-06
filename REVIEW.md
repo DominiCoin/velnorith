@@ -14,7 +14,7 @@ El autor decide si la fusiona o no.
 2. **`SHA256SUMS` coincidía** con los archivos publicados, salvo `.gitignore`, que figuraba en la lista pero no estaba en el repositorio.
 3. **El código C no se compiló ni se ejecutó en esta revisión.** `tests/test_targets.cpp` (nuevo) no está compilado:
    sus valores esperados se comprobaron con un port independiente de `velnorith_v0836_target` y `velnorith_v0836_compare`.
-   Hay que ejecutar `ctest` una vez en Linux antes de fusionar.
+   Lo mismo vale para `tools/velnorith_miner.cpp` (ver más abajo). Hay que ejecutar `ctest` una vez en Linux antes de fusionar.
 
 ## Qué cambia esta rama
 
@@ -26,11 +26,26 @@ El autor decide si la fusiona o no.
 - `tools/independent_check.py`: la comprobación independiente.
 - `SHA256SUMS` regenerado para los archivos de esta rama.
 
+## Segunda entrega: lo que estaba "pendiente"
+
+- **Compromiso tiempo-memoria (`tools/tmto_simulation.py`, ejecutado en esta revisión, 8 MiB).** Con las dependencias reales de bloques de un hash y las
+  lecturas reales de la VM, se simuló un atacante que guarda solo una parte de los bloques y recalcula el resto (cada bloque necesita el anterior y
+  su referencia). Resultado: guardar 1/2 de los bloques cuesta entre 1,5x y 2,1x de tiempo (memoria x tiempo entre 1,05 y 1,29); guardar 1/4 cuesta
+  35x a 92x. **Ninguna estrategia simple mejora memoria x tiempo (el mejor valor es 1,00: guardarlo todo).** Límites: solo estrategias simples (puntos
+  de control uniformes y ventana de los últimos bloques), un solo hash de 8 MiB, y la caché temporal cuenta como memoria. Esto no descarta ataques más
+  inteligentes de la literatura ni demuestra resistencia a GPU/ASIC: el problema de fondo sigue siendo el tamaño absoluto (8-16 MiB caben en SRAM).
+- **Búsqueda de nonces y benchmark (`tools/velnorith_miner.cpp`, NO compilado ni ejecutado en esta revisión: no había compilador).**
+  `velnorith-miner bench [8|16] [hilos] [segundos]` mide hashes/s y escalado por número de hilos (valida o refuta la "optimización multihilo");
+  `velnorith-miner mine <8|16> <bits_hex> [hilos] [segundos]` busca un nonce, lo vuelve a comprobar con `velnorith_v0836_verify` e imprime la cabecera
+  para `velnorith-cli verify`. Usa solo la API del laboratorio. `ctest` incluye `velnorith-miner-smoke` (objetivo fácil `207fffff`).
+- **Sin hacer (necesita otra cosa):** validación de consenso (integrar en un demonio y probar en testnet) y auditoría criptográfica independiente.
+
 ## Observaciones que NO se aplicaron (decisiones del autor)
 
 **Diseño**
 - Argon2d con 1 pasada y solo 8 o 16 MiB cabe en la caché de un procesador; un ASIC con esa SRAM costaría poco, y los GPU ya minan monedas Argon2d
-  de memoria modesta. Con t=1 existen además ataques de compromiso tiempo-memoria. Como referencia, RandomX usa 256 MiB a 2 GiB.
+  de memoria modesta. Como referencia, RandomX usa 256 MiB a 2 GiB. El tamaño absoluto es el problema, no el compromiso tiempo-memoria
+  (ver la simulación más abajo).
 - La VM (1024 instrucciones, 64 lecturas finales) pesa en torno al 3 % del trabajo total (medido en la versión Python; el orden de magnitud es
   el mismo en C) y solo **lee** una memoria ya terminada: añade casi nada de resistencia a hardware especializado.
 
